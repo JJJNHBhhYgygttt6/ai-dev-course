@@ -1,0 +1,215 @@
+openapi: 3.1.0
+info:
+  title: Room Booking API
+  version: 1.2.0
+  description: API навчального сервісу бронювання аудиторій.
+servers:
+  - url: http://localhost:3000
+# Автентифікація відсутня в реалізації.
+security: []
+paths:
+  /api/rooms:
+    get:
+      operationId: listRooms
+      summary: Перелік аудиторій
+      responses:
+        '200':
+          description: Аудиторії з data/rooms.json.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Room'
+  /api/rooms/{id}/bookings:
+    get:
+      operationId: listRoomBookings
+      summary: Бронювання аудиторії на дату
+      parameters:
+        - $ref: '#/components/parameters/RoomId'
+        - name: date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Бронювання вказаної аудиторії, за наявності date — на вибрану дату.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Booking'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/rooms/{id}/free:
+    get:
+      operationId: findRoomFreeSlots
+      summary: Вільні проміжки аудиторії
+      parameters:
+        - $ref: '#/components/parameters/RoomId'
+        - name: date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: min
+          in: query
+          required: false
+          description: Мінімальна тривалість проміжку в хвилинах.
+          schema:
+            type: integer
+            default: 45
+      responses:
+        '200':
+          description: Вільні проміжки в межах годин роботи аудиторії.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Slot'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/bookings:
+    post:
+      operationId: createBooking
+      summary: Створити бронювання
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingInput'
+            example:
+              roomId: '204'
+              date: '2026-11-02'
+              from: '10:00'
+              to: '11:30'
+              who: Тимченко С. В.
+      responses:
+        '201':
+          description: Створене бронювання.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/bookings/{id}:
+    delete:
+      operationId: cancelBooking
+      summary: Скасувати бронювання
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '204':
+          description: Бронювання скасовано; тіло відповіді відсутнє.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+components:
+  parameters:
+    RoomId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: Некоректний або недозволений інтервал бронювання.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Кінець має бути пізніше за початок
+    NotFound:
+      description: Аудиторію або бронювання не знайдено.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Аудиторію не знайдено
+    Conflict:
+      description: Конфлікт з іншим бронюванням або скасування пізніше дозволеного строку.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Скасувати вже неможливо
+  schemas:
+    Room:
+      type: object
+      required: [id, name, seats, opens, closes]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        seats:
+          type: integer
+        opens:
+          type: string
+          pattern: '^[0-2][0-9]:[0-5][0-9]$'
+          example: '08:30'
+        closes:
+          type: string
+          pattern: '^[0-2][0-9]:[0-5][0-9]$'
+          example: '20:00'
+    BookingInput:
+      type: object
+      required: [roomId, date, from, to, who]
+      properties:
+        roomId:
+          type: string
+        date:
+          type: string
+          format: date
+        from:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+        to:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+        who:
+          type: string
+    Booking:
+      allOf:
+        - $ref: '#/components/schemas/BookingInput'
+        - type: object
+          required: [id]
+          properties:
+            id:
+              type: integer
+    Slot:
+      type: object
+      required: [from, to]
+      properties:
+        from:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+        to:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
